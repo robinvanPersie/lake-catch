@@ -107,6 +107,7 @@ struct LakeRoute {
 #[derive(Default)]
 struct BrowserDownloadState {
     pending: Mutex<HashMap<String, PathBuf>>,
+    destinations: Mutex<HashMap<String, PathBuf>>,
 }
 
 #[cfg(target_os = "macos")]
@@ -2337,10 +2338,235 @@ fn bring_lake_browser_to_front(webview: &tauri::WebviewWindow) -> Result<(), Str
     Ok(())
 }
 
+fn lake_download_success_message(path: &std::path::Path) -> String {
+    let filename = path
+        .file_name()
+        .unwrap_or(path.as_os_str())
+        .to_string_lossy();
+    let directory = path.parent().unwrap_or_else(|| std::path::Path::new("."));
+    format!("{filename}已下载到{}", directory.display())
+}
+
+fn show_lake_download_result(app: &tauri::AppHandle, message: &str) {
+    if let Some(browser) = app.get_webview("lanhu-browser") {
+        let message = serde_json::to_string(message).unwrap_or_default();
+        let _ = browser.eval(format!(r#"(() => {{
+          document.getElementById('lake-download-result')?.dispatchEvent(new Event('lake-dismiss'));
+          const notice = document.createElement('div');
+          notice.id = 'lake-download-result';
+          notice.setAttribute('role', 'dialog');
+          notice.setAttribute('aria-labelledby', 'lake-download-message');
+          notice.style.cssText = 'position:fixed;bottom:24px;left:24px;z-index:2147483647;background:#fff;color:#222;padding:20px;border:1px solid #e5e7eb;border-radius:12px;box-shadow:0 8px 32px #0003;width:420px;max-width:calc(100vw - 48px);box-sizing:border-box;font:14px/1.6 sans-serif';
+          const message = document.createElement('div');
+          message.id = 'lake-download-message';
+          message.textContent = {message};
+          message.style.cssText = 'overflow-wrap:anywhere;margin-bottom:16px;white-space:pre-wrap';
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.textContent = '确定';
+          button.style.cssText = 'display:block;margin-left:auto;border:0;border-radius:6px;padding:7px 22px;background:#2563eb;color:#fff;cursor:pointer;font:14px/1.5 sans-serif';
+          let timer;
+          const close = () => {{ clearTimeout(timer); notice.remove(); }};
+          button.addEventListener('click', close);
+          notice.addEventListener('lake-dismiss', close, {{ once: true }});
+          notice.append(message, button);
+          document.documentElement.appendChild(notice);
+          timer = setTimeout(close, 6000);
+        }})()"#));
+    }
+}
+
+fn lake_download_event(webview: tauri::Webview, event: DownloadEvent<'_>) -> bool {
+    let app = webview.app_handle();
+    let state = app.state::<BrowserDownloadState>();
+    match event {
+        DownloadEvent::Requested { url, destination } => {
+            if let Ok(mut pending) = state.pending.lock() {
+                if let Some(path) = pending.remove(url.as_str()) {
+                    *destination = path;
+                }
+            }
+            if let Ok(mut destinations) = state.destinations.lock() {
+                destinations.insert(url.to_string(), destination.clone());
+            }
+        }
+        DownloadEvent::Finished { url, path, success } => {
+            let destination = state
+                .destinations
+                .lock()
+                .ok()
+                .and_then(|mut paths| paths.remove(url.as_str()));
+            let destination = path.or(destination);
+            let message = if success {
+                destination
+                    .map(|path| lake_download_success_message(&path))
+                    .unwrap_or_else(|| "下载完成，请查看下载文件夹".into())
+            } else {
+                "下载失败，请重试".into()
+            };
+            show_lake_download_result(app, &message);
+        }
+        _ => {}
+    }
+    true
+}
+
+fn decode_lake_export(url: &str) -> Result<(Vec<u8>, &'static str), String> {
+    if url.len() > 140 * 1024 * 1024 {
+        return Err("导出文件超过 100 MB 限制".into());
+    }
+    let (header, encoded) = url
+        .split_once(";base64,")
+        .ok_or("导出文件不是 Base64 数据")?;
+    if !matches!(
+        header,
+        "data:attachment/file"
+            | "data:application/zip"
+            | "data:application/octet-stream"
+            | "data:image/png"
+    ) {
+        return Err("不支持的导出格式".into());
+    }
+    let bytes = BASE64_STANDARD
+        .decode(encoded)
+        .map_err(|_| "导出文件数据损坏")?;
+    if bytes.len() > 100 * 1024 * 1024 {
+        return Err("导出文件超过 100 MB 限制".into());
+    }
+    let extension = if bytes.starts_with(b"PK\x03\x04") || bytes.starts_with(b"PK\x05\x06") {
+        "zip"
+    } else if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        "png"
+    } else {
+        return Err("导出内容不是 ZIP 或 PNG".into());
+    };
+    Ok((bytes, extension))
+}
+
+// Read only ZIP directory metadata for naming; keep the provider's archive unchanged.
+fn lake_export_resource_names(bytes: &[u8]) -> Option<Vec<String>> {
+    let end = (bytes.len().saturating_sub(65557)..bytes.len().checked_sub(21)?)
+        .rev()
+        .find(|&offset| {
+            bytes.get(offset..offset + 4) == Some(b"PK\x05\x06")
+                && bytes.get(offset + 20..offset + 22).is_some_and(|length| {
+                    offset + 22 + u16::from_le_bytes([length[0], length[1]]) as usize == bytes.len()
+                })
+        })?;
+    let count = u16::from_le_bytes(bytes.get(end + 10..end + 12)?.try_into().ok()?);
+    let mut offset = u32::from_le_bytes(bytes.get(end + 16..end + 20)?.try_into().ok()?) as usize;
+    let mut names = Vec::new();
+    let mut seen = HashSet::new();
+    for _ in 0..count {
+        let header = bytes.get(offset..offset.checked_add(46)?)?;
+        if &header[..4] != b"PK\x01\x02" {
+            return None;
+        }
+        let name_len = u16::from_le_bytes([header[28], header[29]]) as usize;
+        let extra_len = u16::from_le_bytes([header[30], header[31]]) as usize;
+        let comment_len = u16::from_le_bytes([header[32], header[33]]) as usize;
+        let start = offset + 46;
+        let name = std::str::from_utf8(bytes.get(start..start.checked_add(name_len)?)?).ok()?;
+        offset = start
+            .checked_add(name_len)?
+            .checked_add(extra_len)?
+            .checked_add(comment_len)?;
+        if offset > end {
+            return None;
+        }
+        if name.ends_with('/') || name.ends_with('\\') {
+            continue;
+        }
+        let filename = name.rsplit(['/', '\\']).next()?;
+        let stem = filename.rsplit_once('.').map_or(filename, |(stem, _)| stem);
+        let stem = stem
+            .rsplit_once('@')
+            .filter(|(_, scale)| {
+                scale
+                    .strip_suffix('x')
+                    .and_then(|value| value.parse::<f32>().ok())
+                    .is_some_and(|value| value.is_finite() && value > 0.0)
+            })
+            .map_or(stem, |(stem, _)| stem);
+        if !stem.is_empty() && seen.insert(stem.to_string()) {
+            names.push(stem.to_string());
+        }
+    }
+    Some(names)
+}
+
+fn lake_export_basename(bytes: &[u8], extension: &str) -> String {
+    if extension == "zip" {
+        if let Some(names) = lake_export_resource_names(bytes) {
+            if let Some(first) = names.first() {
+                let safe: String = first
+                    .chars()
+                    .map(|ch| {
+                        if ch.is_control() || "/\\:*?\"<>|".contains(ch) {
+                            '_'
+                        } else {
+                            ch
+                        }
+                    })
+                    .take(48)
+                    .collect();
+                let safe = safe.trim().trim_matches('.');
+                if !safe.is_empty() {
+                    return if names.len() == 1 {
+                        safe.to_string()
+                    } else {
+                        format!("{safe}等{}个资源", names.len())
+                    };
+                }
+            }
+        }
+    }
+    format!(
+        "切图-{}",
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis()
+    )
+}
+
+fn save_lake_export(
+    directory: &std::path::Path,
+    bytes: &[u8],
+    extension: &str,
+) -> Result<PathBuf, String> {
+    fs::create_dir_all(directory).map_err(|error| format!("无法创建下载目录：{error}"))?;
+    let basename = lake_export_basename(bytes, extension);
+    for index in 0..10000 {
+        let name = if index == 0 {
+            format!("{basename}.{extension}")
+        } else {
+            format!("{basename} ({index}).{extension}")
+        };
+        let path = directory.join(name);
+        match fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+        {
+            Ok(mut file) => {
+                if let Err(error) = file.write_all(bytes) {
+                    drop(file);
+                    let _ = fs::remove_file(&path);
+                    return Err(format!("保存切图失败：{error}"));
+                }
+                return Ok(path);
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(format!("保存切图失败：{error}")),
+        }
+    }
+    Err("下载目录同名文件过多".into())
+}
+
 #[tauri::command]
 fn open_lanhu_browser(app: tauri::AppHandle, url: String) -> Result<(), String> {
     let parsed = validate_lake_url(&url)?;
-
     if let Some(webview) = app.get_webview_window("lanhu-browser") {
         webview
             .navigate(parsed)
@@ -2348,25 +2574,39 @@ fn open_lanhu_browser(app: tauri::AppHandle, url: String) -> Result<(), String> 
         bring_lake_browser_to_front(&webview)?;
         return Ok(());
     }
-
-    let download_app = app.clone();
+    let export_app = app.clone();
     WebviewWindowBuilder::new(&app, "lanhu-browser", WebviewUrl::External(parsed))
         .title("Lake")
         .inner_size(1280.0, 860.0)
         .min_inner_size(900.0, 600.0)
         .incognito(false)
         .data_store_identifier(LAKE_DATA_STORE_IDENTIFIER)
-        .on_download(move |_webview, event| {
-            if let DownloadEvent::Requested { url, destination } = event {
-                if let Ok(mut pending) = download_app.state::<BrowserDownloadState>().pending.lock()
-                {
-                    if let Some(path) = pending.remove(url.as_str()) {
-                        *destination = path;
-                    }
-                }
+        // Lanhu's Safari FileSaver branch assigns a data:attachment/file URL to
+        // location instead of generating a native download. Save the provider's
+        // exact bytes and cancel navigation so the design page stays open.
+        .on_navigation(move |url| {
+            if url.scheme() != "data" || !url.as_str().starts_with("data:attachment/file;") {
+                return true;
             }
-            true
+            let app = export_app.clone();
+            let data = url.as_str().to_string();
+            std::thread::spawn(move || {
+                let result = decode_lake_export(&data).and_then(|(bytes, extension)| {
+                    let directory = app
+                        .path()
+                        .download_dir()
+                        .map_err(|error| format!("无法找到下载目录：{error}"))?;
+                    save_lake_export(&directory, &bytes, extension)
+                });
+                let message = match result {
+                    Ok(path) => lake_download_success_message(&path),
+                    Err(error) => format!("下载失败：{error}"),
+                };
+                show_lake_download_result(&app, &message);
+            });
+            false
         })
+        .on_download(lake_download_event)
         .build()
         .map_err(|error| format!("创建 Lake 页面窗口失败：{error}"))?;
     Ok(())
@@ -3082,6 +3322,105 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn names_exports_from_archive_resources() {
+        fn archive(names: &[&str]) -> Vec<u8> {
+            let mut bytes = Vec::new();
+            let mut directory = Vec::new();
+            for name in names {
+                let offset = bytes.len() as u32;
+                let mut local = [0u8; 30];
+                local[..4].copy_from_slice(b"PK\x03\x04");
+                local[4..6].copy_from_slice(&20u16.to_le_bytes());
+                local[6..8].copy_from_slice(&0x800u16.to_le_bytes());
+                local[26..28].copy_from_slice(&(name.len() as u16).to_le_bytes());
+                bytes.extend_from_slice(&local);
+                bytes.extend_from_slice(name.as_bytes());
+                let mut entry = [0u8; 46];
+                entry[..4].copy_from_slice(b"PK\x01\x02");
+                entry[6..8].copy_from_slice(&20u16.to_le_bytes());
+                entry[8..10].copy_from_slice(&0x800u16.to_le_bytes());
+                entry[28..30].copy_from_slice(&(name.len() as u16).to_le_bytes());
+                entry[42..46].copy_from_slice(&offset.to_le_bytes());
+                directory.extend_from_slice(&entry);
+                directory.extend_from_slice(name.as_bytes());
+            }
+            let mut end = [0u8; 22];
+            end[..4].copy_from_slice(b"PK\x05\x06");
+            end[8..10].copy_from_slice(&(names.len() as u16).to_le_bytes());
+            end[10..12].copy_from_slice(&(names.len() as u16).to_le_bytes());
+            end[12..16].copy_from_slice(&(directory.len() as u32).to_le_bytes());
+            end[16..20].copy_from_slice(&(bytes.len() as u32).to_le_bytes());
+            bytes.extend(directory);
+            bytes.extend_from_slice(&end);
+            bytes
+        }
+        let single = archive(&[
+            "mipmap-mdpi/",
+            "mipmap-mdpi/图标.png",
+            "mipmap-xhdpi/图标.png",
+        ]);
+        assert_eq!(lake_export_basename(&single, "zip"), "图标");
+        let batch = archive(&["首页@1x.png", "首页@2x.png", "返回.png"]);
+        assert_eq!(lake_export_basename(&batch, "zip"), "首页等2个资源");
+        assert_eq!(
+            lake_export_basename(&archive(&["../../a:b.png"]), "zip"),
+            "a_b"
+        );
+        for length in 0..batch.len() {
+            assert!(lake_export_resource_names(&batch[..length]).is_none());
+        }
+        let directory = env::temp_dir().join(format!(
+            "lake-export-names-{}",
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let first = save_lake_export(&directory, &single, "zip").unwrap();
+        let second = save_lake_export(&directory, &single, "zip").unwrap();
+        assert_eq!(first.file_name().unwrap(), "图标.zip");
+        assert_eq!(second.file_name().unwrap(), "图标 (1).zip");
+        assert_eq!(fs::read(&first).unwrap(), single);
+        fs::remove_file(first).unwrap();
+        fs::remove_file(second).unwrap();
+        fs::remove_dir(directory).unwrap();
+    }
+
+    #[test]
+    fn saves_provider_data_exports_without_changing_bytes_or_overwriting() {
+        for (bytes, extension) in [
+            (b"PK\x03\x04provider-zip".as_slice(), "zip"),
+            (b"\x89PNG\r\n\x1a\nprovider-png".as_slice(), "png"),
+        ] {
+            let url = format!(
+                "data:attachment/file;base64,{}",
+                BASE64_STANDARD.encode(bytes)
+            );
+            let (decoded, actual_extension) = decode_lake_export(&url).unwrap();
+            assert_eq!(decoded, bytes);
+            assert_eq!(actual_extension, extension);
+            let directory = env::temp_dir().join(format!(
+                "lake-export-test-{}-{extension}",
+                SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .unwrap()
+                    .as_nanos()
+            ));
+            let first = save_lake_export(&directory, &decoded, actual_extension).unwrap();
+            let second = save_lake_export(&directory, b"second-export", actual_extension).unwrap();
+            assert_ne!(first, second);
+            assert_eq!(fs::read(&first).unwrap(), bytes);
+            assert_eq!(fs::read(&second).unwrap(), b"second-export");
+            fs::remove_file(first).unwrap();
+            fs::remove_file(second).unwrap();
+            fs::remove_dir(directory).unwrap();
+        }
+        assert!(decode_lake_export("data:attachment/file;base64,invalid!").is_err());
+        assert!(decode_lake_export("data:text/html;base64,UEsDBA==").is_err());
+        assert!(decode_lake_export("data:attachment/file;base64,aGVsbG8=").is_err());
+    }
 
     #[test]
     fn child_id_is_resolved_independently_of_query_order() {
