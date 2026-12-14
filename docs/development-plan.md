@@ -207,9 +207,9 @@ V3 不改变“整页同步、局部选择、MCP 提供数据”的 V2 逻辑。
 
 保留 Tauri 壳、React、URL 解析、同步交互、协议包、设计模型、MCP 工具名、本地状态存储、平台单位模型和诊断页面。
 
-降级 `get_lanhu_structured_data_probe`、DOM 节点候选、标注数字候选和长图摘要，它们只能生成诊断报告或 candidate 字段。
+降级 `get_lake_structured_data_probe`、DOM 节点候选、标注数字候选和长图摘要，它们只能生成诊断报告或 candidate 字段。
 
-新增 `lanhu_api`、`lanhu_data`/schema parser、登录态桥接、资源下载器和 fixture 测试。
+新增 `lake_api`、`lake_data`/schema parser、登录态桥接、资源下载器和 fixture 测试。
 
 ## 10. 第一版版本里程碑
 

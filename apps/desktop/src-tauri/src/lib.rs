@@ -1139,7 +1139,7 @@ fn extract_layers(value: &serde_json::Value) -> (Vec<LakeLayerSummary>, Vec<Lake
 
 #[tauri::command]
 async fn get_lake_session(app: tauri::AppHandle) -> Result<LakeSession, String> {
-    let Some(webview) = app.get_webview("lanhu-browser") else {
+    let Some(webview) = app.get_webview("lake-browser") else {
         return Err("Lake 浏览窗口尚未打开".to_string());
     };
     let (sender, receiver) = mpsc::channel();
@@ -1212,7 +1212,7 @@ async fn fetch_lake_api_in_browser(
     app: &tauri::AppHandle,
     endpoint: &Url,
 ) -> Result<Option<(u16, String)>, String> {
-    let Some(webview) = app.get_webview("lanhu-browser") else {
+    let Some(webview) = app.get_webview("lake-browser") else {
         return Ok(None);
     };
     let request_key = format!(
@@ -1273,7 +1273,7 @@ async fn fetch_preview_in_browser(
     preview_url: &str,
     target_path: &PathBuf,
 ) -> Result<Vec<u8>, String> {
-    let Some(webview) = app.get_webview("lanhu-browser") else {
+    let Some(webview) = app.get_webview("lake-browser") else {
         return Err("Lake 浏览窗口尚未打开".to_string());
     };
 
@@ -2274,10 +2274,10 @@ struct LakeDesignSelection {
 }
 
 #[tauri::command]
-async fn get_lanhu_browser_selection(
+async fn get_lake_browser_selection(
     app: tauri::AppHandle,
 ) -> Result<Option<LakeDesignSelection>, String> {
-    let Some(webview) = app.get_webview("lanhu-browser") else {
+    let Some(webview) = app.get_webview("lake-browser") else {
         return Ok(None);
     };
     let (sender, receiver) = mpsc::channel();
@@ -2308,8 +2308,8 @@ async fn get_lanhu_browser_selection(
 }
 
 #[tauri::command]
-async fn get_lanhu_browser_url(app: tauri::AppHandle) -> Result<Option<String>, String> {
-    Ok(get_lanhu_browser_selection(app)
+async fn get_lake_browser_url(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    Ok(get_lake_browser_selection(app)
         .await?
         .map(|selection| selection.url))
 }
@@ -2348,7 +2348,7 @@ fn lake_download_success_message(path: &std::path::Path) -> String {
 }
 
 fn show_lake_download_result(app: &tauri::AppHandle, message: &str) {
-    if let Some(browser) = app.get_webview("lanhu-browser") {
+    if let Some(browser) = app.get_webview("lake-browser") {
         let message = serde_json::to_string(message).unwrap_or_default();
         let _ = browser.eval(format!(r#"(() => {{
           document.getElementById('lake-download-result')?.dispatchEvent(new Event('lake-dismiss'));
@@ -2443,7 +2443,7 @@ fn decode_lake_export(url: &str) -> Result<(Vec<u8>, &'static str), String> {
     Ok((bytes, extension))
 }
 
-// Read only ZIP directory metadata for naming; keep the provider's archive unchanged.
+// Read only ZIP directory metadata for naming; keep the lake's archive unchanged.
 fn lake_export_resource_names(bytes: &[u8]) -> Option<Vec<String>> {
     let end = (bytes.len().saturating_sub(65557)..bytes.len().checked_sub(21)?)
         .rev()
@@ -2565,9 +2565,9 @@ fn save_lake_export(
 }
 
 #[tauri::command]
-fn open_lanhu_browser(app: tauri::AppHandle, url: String) -> Result<(), String> {
+fn open_lake_browser(app: tauri::AppHandle, url: String) -> Result<(), String> {
     let parsed = validate_lake_url(&url)?;
-    if let Some(webview) = app.get_webview_window("lanhu-browser") {
+    if let Some(webview) = app.get_webview_window("lake-browser") {
         webview
             .navigate(parsed)
             .map_err(|error| format!("导航到 Lake 页面失败：{error}"))?;
@@ -2575,14 +2575,14 @@ fn open_lanhu_browser(app: tauri::AppHandle, url: String) -> Result<(), String> 
         return Ok(());
     }
     let export_app = app.clone();
-    WebviewWindowBuilder::new(&app, "lanhu-browser", WebviewUrl::External(parsed))
+    WebviewWindowBuilder::new(&app, "lake-browser", WebviewUrl::External(parsed))
         .title("Lake")
         .inner_size(1280.0, 860.0)
         .min_inner_size(900.0, 600.0)
         .incognito(false)
         .data_store_identifier(LAKE_DATA_STORE_IDENTIFIER)
-        // Lanhu's Safari FileSaver branch assigns a data:attachment/file URL to
-        // location instead of generating a native download. Save the provider's
+        // Lake's Safari FileSaver branch assigns a data:attachment/file URL to
+        // location instead of generating a native download. Save the lake's
         // exact bytes and cancel navigation so the design page stays open.
         .on_navigation(move |url| {
             if url.scheme() != "data" || !url.as_str().starts_with("data:attachment/file;") {
@@ -2613,8 +2613,8 @@ fn open_lanhu_browser(app: tauri::AppHandle, url: String) -> Result<(), String> 
 }
 
 #[tauri::command]
-fn focus_lanhu_browser(app: tauri::AppHandle) -> Result<bool, String> {
-    let Some(webview) = app.get_webview_window("lanhu-browser") else {
+fn focus_lake_browser(app: tauri::AppHandle) -> Result<bool, String> {
+    let Some(webview) = app.get_webview_window("lake-browser") else {
         return Ok(false);
     };
     bring_lake_browser_to_front(&webview)?;
@@ -2622,9 +2622,9 @@ fn focus_lanhu_browser(app: tauri::AppHandle) -> Result<bool, String> {
 }
 
 #[tauri::command]
-fn navigate_lanhu_browser(app: tauri::AppHandle, url: String) -> Result<(), String> {
+fn navigate_lake_browser(app: tauri::AppHandle, url: String) -> Result<(), String> {
     let parsed = validate_lake_url(&url)?;
-    let Some(webview) = app.get_webview("lanhu-browser") else {
+    let Some(webview) = app.get_webview("lake-browser") else {
         return Err("Lake 页面窗口尚未打开".to_string());
     };
     webview
@@ -2674,8 +2674,8 @@ async fn clear_lake_data_store(_app: &tauri::AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-async fn clear_lanhu_session(app: tauri::AppHandle) -> Result<(), String> {
-    let Some(webview) = app.get_webview("lanhu-browser") else {
+async fn clear_lake_session(app: tauri::AppHandle) -> Result<(), String> {
+    let Some(webview) = app.get_webview("lake-browser") else {
         clear_lake_data_store(&app).await?;
         return Ok(());
     };
@@ -2703,7 +2703,7 @@ async fn clear_lanhu_session(app: tauri::AppHandle) -> Result<(), String> {
 }
 
 #[derive(Debug, Deserialize, Serialize)]
-struct LanhuBrowserSnapshot {
+struct LakeBrowserSnapshot {
     url: String,
     title: String,
     ready_state: String,
@@ -2717,17 +2717,17 @@ struct LanhuBrowserSnapshot {
     svg_count: usize,
     iframe_count: usize,
     shadow_root_count: usize,
-    svg_summaries: Vec<LanhuSvgSummary>,
-    visible_surface_summaries: Vec<LanhuSurfaceSummary>,
-    image_summaries: Vec<LanhuImageSummary>,
-    annotation_summaries: Vec<LanhuAnnotationSummary>,
-    platform_context: Option<LanhuPlatformContext>,
-    node_candidates: Vec<LanhuNodeCandidate>,
+    svg_summaries: Vec<LakeSvgSummary>,
+    visible_surface_summaries: Vec<LakeSurfaceSummary>,
+    image_summaries: Vec<LakeImageSummary>,
+    annotation_summaries: Vec<LakeAnnotationSummary>,
+    platform_context: Option<LakePlatformContext>,
+    node_candidates: Vec<LakeNodeCandidate>,
     node_candidate_limit_reached: bool,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
-struct LanhuPlatformContext {
+struct LakePlatformContext {
     label: Option<String>,
     kind: String,
     design_unit: String,
@@ -2739,7 +2739,7 @@ struct LanhuPlatformContext {
 }
 
 #[derive(Debug, Deserialize, Serialize)]
-struct LanhuSvgSummary {
+struct LakeSvgSummary {
     id: Option<String>,
     class_name: Option<String>,
     width: f64,
@@ -2750,7 +2750,7 @@ struct LanhuSvgSummary {
 }
 
 #[derive(Debug, Deserialize, Serialize)]
-struct LanhuSurfaceSummary {
+struct LakeSurfaceSummary {
     tag_name: String,
     id: Option<String>,
     class_name: Option<String>,
@@ -2765,7 +2765,7 @@ struct LanhuSurfaceSummary {
 }
 
 #[derive(Debug, Deserialize, Serialize)]
-struct LanhuImageSummary {
+struct LakeImageSummary {
     id: Option<String>,
     class_name: Option<String>,
     width: f64,
@@ -2776,7 +2776,7 @@ struct LanhuImageSummary {
 }
 
 #[derive(Debug, Deserialize, Serialize)]
-struct LanhuAnnotationSummary {
+struct LakeAnnotationSummary {
     tag_name: String,
     id: Option<String>,
     class_name: Option<String>,
@@ -2785,7 +2785,7 @@ struct LanhuAnnotationSummary {
     height: f64,
     text_length: usize,
     numeric_values: Vec<f64>,
-    measurements: Vec<LanhuAnnotationMeasurement>,
+    measurements: Vec<LakeAnnotationMeasurement>,
     likely_measurements: Vec<f64>,
     px_value_count: usize,
     child_element_count: usize,
@@ -2793,13 +2793,13 @@ struct LanhuAnnotationSummary {
 }
 
 #[derive(Debug, Deserialize, Serialize)]
-struct LanhuAnnotationMeasurement {
+struct LakeAnnotationMeasurement {
     value: f64,
     unit: String,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
-struct LanhuNodeCandidate {
+struct LakeNodeCandidate {
     marker: String,
     marker_type: String,
     tag_name: String,
@@ -2810,12 +2810,12 @@ struct LanhuNodeCandidate {
     classification: String,
     name: Option<String>,
     parent_marker: Option<String>,
-    bounds: Option<LanhuNodeBounds>,
+    bounds: Option<LakeNodeBounds>,
     visible: bool,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
-struct LanhuNodeBounds {
+struct LakeNodeBounds {
     x: f64,
     y: f64,
     width: f64,
@@ -2823,7 +2823,7 @@ struct LanhuNodeBounds {
 }
 
 #[derive(Debug, Deserialize, Serialize)]
-struct LanhuStructuredDataProbe {
+struct LakeStructuredDataProbe {
     status: String,
     resource_count: usize,
     json_resource_count: usize,
@@ -2831,14 +2831,14 @@ struct LanhuStructuredDataProbe {
     node_count: usize,
     asset_count: usize,
     measurement_count: usize,
-    resources: Vec<LanhuStructuredResource>,
-    nodes: Vec<LanhuStructuredNode>,
-    assets: Vec<LanhuStructuredAsset>,
+    resources: Vec<LakeStructuredResource>,
+    nodes: Vec<LakeStructuredNode>,
+    assets: Vec<LakeStructuredAsset>,
     notes: Vec<String>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
-struct LanhuStructuredResource {
+struct LakeStructuredResource {
     path: String,
     status: u16,
     content_type: Option<String>,
@@ -2847,18 +2847,18 @@ struct LanhuStructuredResource {
 }
 
 #[derive(Debug, Deserialize, Serialize)]
-struct LanhuStructuredNode {
+struct LakeStructuredNode {
     source_path: String,
     node_type: Option<String>,
     name: Option<String>,
     text: Option<String>,
-    bounds: Option<LanhuNodeBounds>,
+    bounds: Option<LakeNodeBounds>,
     style_keys: Vec<String>,
     confidence: String,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
-struct LanhuStructuredAsset {
+struct LakeStructuredAsset {
     source_path: String,
     name: Option<String>,
     kind: String,
@@ -2868,15 +2868,15 @@ struct LanhuStructuredAsset {
 }
 
 #[tauri::command]
-async fn get_lanhu_structured_data_probe(
+async fn get_lake_structured_data_probe(
     app: tauri::AppHandle,
-) -> Result<Option<LanhuStructuredDataProbe>, String> {
-    let Some(webview) = app.get_webview("lanhu-browser") else {
+) -> Result<Option<LakeStructuredDataProbe>, String> {
+    let Some(webview) = app.get_webview("lake-browser") else {
         return Ok(None);
     };
 
     let probe_key = format!(
-        "__lanhuStructuredProbe_{}",
+        "__lakeStructuredProbe_{}",
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|duration| duration.as_nanos())
@@ -3057,10 +3057,10 @@ async fn get_lanhu_structured_data_probe(
 }
 
 #[tauri::command]
-async fn get_lanhu_browser_snapshot(
+async fn get_lake_browser_snapshot(
     app: tauri::AppHandle,
-) -> Result<Option<LanhuBrowserSnapshot>, String> {
-    let Some(webview) = app.get_webview("lanhu-browser") else {
+) -> Result<Option<LakeBrowserSnapshot>, String> {
+    let Some(webview) = app.get_webview("lake-browser") else {
         return Ok(None);
     };
 
@@ -3105,7 +3105,7 @@ async fn get_lanhu_browser_snapshot(
                   content_height: Number.isFinite(contentHeight) ? contentHeight : null,
                   scrollable: Number.isFinite(contentHeight) && Number.isFinite(viewportWidth) && contentHeight > viewportWidth,
                   confidence: 'candidate',
-                  source: 'lanhu-platform-selector'
+                  source: 'lake-platform-selector'
                 };
               })();
               const candidates = [];
@@ -3304,14 +3304,14 @@ pub fn run() {
             get_mcp_connection_info,
             copy_text_to_clipboard,
             cleanup_asset_cache,
-            get_lanhu_browser_url,
-            get_lanhu_browser_selection,
-            open_lanhu_browser,
-            focus_lanhu_browser,
-            navigate_lanhu_browser,
-            clear_lanhu_session,
-            get_lanhu_browser_snapshot,
-            get_lanhu_structured_data_probe,
+            get_lake_browser_url,
+            get_lake_browser_selection,
+            open_lake_browser,
+            focus_lake_browser,
+            navigate_lake_browser,
+            clear_lake_session,
+            get_lake_browser_snapshot,
+            get_lake_structured_data_probe,
             get_lake_session,
             fetch_lake_design_data
         ])
@@ -3389,10 +3389,10 @@ mod tests {
     }
 
     #[test]
-    fn saves_provider_data_exports_without_changing_bytes_or_overwriting() {
+    fn saves_lake_data_exports_without_changing_bytes_or_overwriting() {
         for (bytes, extension) in [
-            (b"PK\x03\x04provider-zip".as_slice(), "zip"),
-            (b"\x89PNG\r\n\x1a\nprovider-png".as_slice(), "png"),
+            (b"PK\x03\x04lake-zip".as_slice(), "zip"),
+            (b"\x89PNG\r\n\x1a\nlake-png".as_slice(), "png"),
         ] {
             let url = format!(
                 "data:attachment/file;base64,{}",

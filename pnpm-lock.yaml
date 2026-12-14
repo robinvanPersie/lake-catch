@@ -12,7 +12,7 @@ importers:
     dependencies:
       '@lake/adapter':
         specifier: workspace:*
-        version: link:../../packages/lanhu-adapter
+        version: link:../../packages/lake-adapter
       '@lake/design-model':
         specifier: workspace:*
         version: link:../../packages/design-model
@@ -71,7 +71,7 @@ importers:
         specifier: ^5.6.3
         version: 5.9.3
 
-  packages/lanhu-adapter:
+  packages/lake-adapter:
     dependencies:
       '@lake/protocol':
         specifier: workspace:*

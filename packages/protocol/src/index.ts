@@ -2,7 +2,7 @@ export type ProbeStatus = "not-run" | "partial" | "ready" | "failed";
 
 export interface SyncRequest {
   requestId: string;
-  source: "lanhu";
+  source: "lake";
   pageUrl: string;
   requestedAt: string;
 }
@@ -103,7 +103,7 @@ export interface PagePlatformContext {
   contentHeight?: number;
   scrollable?: boolean;
   confidence: "candidate" | "confirmed";
-  source: "lanhu-platform-selector";
+  source: "lake-platform-selector";
 }
 
 export interface PageSurfaceSummary {

@@ -2,14 +2,14 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { spawn } from "node:child_process";
 
-const documentId = process.env.LANHU_DOCUMENT_ID ?? process.argv[2];
-const outputPath = resolve(process.env.LANHU_IMPLEMENTATION_OUTPUT ?? process.argv[3] ?? "examples/ai-implementation/index.html");
-const manifestPath = resolve(process.env.LANHU_IMPLEMENTATION_MANIFEST ?? process.argv[4] ?? "examples/ai-implementation/implementation-context.json");
+const documentId = process.env.DESIGN_LAKE_DOCUMENT_ID ?? process.argv[2];
+const outputPath = resolve(process.env.DESIGN_LAKE_IMPLEMENTATION_OUTPUT ?? process.argv[3] ?? "examples/ai-implementation/index.html");
+const manifestPath = resolve(process.env.DESIGN_LAKE_IMPLEMENTATION_MANIFEST ?? process.argv[4] ?? "examples/ai-implementation/implementation-context.json");
 const packageRoot = resolve(new URL("../../packages/mcp-server", import.meta.url).pathname);
-const statePath = process.env.LANHU_STATE_PATH;
+const statePath = process.env.DESIGN_LAKE_STATE_PATH;
 
 if (!documentId) {
-  throw new Error("请提供要实现的 documentId，例如：LANHU_DOCUMENT_ID=... node examples/ai-implementation/generate.mjs");
+  throw new Error("请提供要实现的 documentId，例如：DESIGN_LAKE_DOCUMENT_ID=... node examples/ai-implementation/generate.mjs");
 }
 
 function requestMcp(child, id, method, params = {}) {
@@ -102,7 +102,7 @@ function renderNode(node, originX, originY, rootId) {
 
 const child = spawn(process.execPath, ["--experimental-strip-types", "src/index.ts"], {
   cwd: packageRoot,
-  env: { ...process.env, ...(statePath ? { LANHU_STATE_PATH: statePath } : {}) },
+  env: { ...process.env, ...(statePath ? { DESIGN_LAKE_STATE_PATH: statePath } : {}) },
   stdio: ["pipe", "pipe", "pipe"]
 });
 

@@ -17,14 +17,14 @@ export interface BrowserExtensionPageSnapshot {
   structuredDataAvailable: boolean;
 }
 
-export interface BrowserExtensionPageProvider {
+export interface BrowserExtensionPageLake {
   getCurrentPage(includeDiagnostics: boolean): Promise<BrowserExtensionPageSnapshot>;
 }
 
 export interface BrowserExtensionClientOptions {
   extensionVersion: string;
   browser: ExtensionBrowser;
-  pageProvider: BrowserExtensionPageProvider;
+  pageLake: BrowserExtensionPageLake;
   send(message: ExtensionProtocolMessage): void | Promise<void>;
 }
 
@@ -106,7 +106,7 @@ export class BrowserExtensionClient {
     }
 
     try {
-      const snapshot = await this.options.pageProvider.getCurrentPage(message.payload.includeDiagnostics);
+      const snapshot = await this.options.pageLake.getCurrentPage(message.payload.includeDiagnostics);
       const response: ExtensionProtocolMessage = {
         ...createExtensionProtocolMessage("page.snapshot.response", message.requestId, snapshot),
         type: "page.snapshot.response"

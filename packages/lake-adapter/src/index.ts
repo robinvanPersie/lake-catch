@@ -1,23 +1,23 @@
 import type { CapabilityReport, PageDiagnostics, SyncRequest } from "@lake/protocol";
 
-export interface LanhuPageSnapshot {
+export interface LakePageSnapshot {
   url: string;
   title: string;
   diagnostics?: PageDiagnostics;
 }
 
-const lanhuHosts = new Set(["lanhuapp.com", "www.lanhuapp.com"]);
+const lakeHosts = new Set(["lanhuapp.com", "www.lanhuapp.com"]);
 
-export function isLanhuUrl(value: string): boolean {
+export function isLakeUrl(value: string): boolean {
   try {
     const url = new URL(value);
-    return url.protocol === "https:" && (lanhuHosts.has(url.hostname) || url.hostname.endsWith(".lanhuapp.com"));
+    return url.protocol === "https:" && (lakeHosts.has(url.hostname) || url.hostname.endsWith(".lanhuapp.com"));
   } catch {
     return false;
   }
 }
 
-export interface LanhuPageIdentity {
+export interface LakePageIdentity {
   projectId?: string;
   imageId?: string;
   teamId?: string;
@@ -25,14 +25,14 @@ export interface LanhuPageIdentity {
   resourceType?: string;
 }
 
-export function parseLanhuPageIdentity(value: string): LanhuPageIdentity | null {
-  if (!isLanhuUrl(value)) return null;
+export function parseLakePageIdentity(value: string): LakePageIdentity | null {
+  if (!isLakeUrl(value)) return null;
   const url = new URL(value);
   const route = url.hash.startsWith("#") ? url.hash.slice(1) : url.hash;
   const queryStart = route.indexOf("?");
   if (queryStart < 0) return {};
   const params = new URLSearchParams(route.slice(queryStart + 1));
-  const identity: LanhuPageIdentity = {
+  const identity: LakePageIdentity = {
     projectId: params.get("project_id") ?? undefined,
     imageId: params.get("image_id") ?? undefined,
     teamId: params.get("tid") ?? undefined,
@@ -42,20 +42,20 @@ export function parseLanhuPageIdentity(value: string): LanhuPageIdentity | null 
   return Object.values(identity).some(Boolean) ? identity : {};
 }
 
-export interface LanhuAdapter {
-  probe(request: SyncRequest, page: LanhuPageSnapshot): Promise<CapabilityReport>;
+export interface LakeAdapter {
+  probe(request: SyncRequest, page: LakePageSnapshot): Promise<CapabilityReport>;
 }
 
 /**
  * P0 adapter: records what the desktop shell knows without pretending to have
- * parsed Lanhu internals. The real page probe is added after a live-page test.
+ * parsed Lake internals. The real page probe is added after a live-page test.
  */
-export class PendingLanhuAdapter implements LanhuAdapter {
+export class PendingLakeAdapter implements LakeAdapter {
   readonly version = "0.5.0-structured-data-probe";
 
-  async probe(request: SyncRequest, page: LanhuPageSnapshot): Promise<CapabilityReport> {
+  async probe(request: SyncRequest, page: LakePageSnapshot): Promise<CapabilityReport> {
     const pageUrl = page.url || request.pageUrl;
-    if (!isLanhuUrl(pageUrl)) {
+    if (!isLakeUrl(pageUrl)) {
       return {
         status: "failed",
         pageUrl,
@@ -77,7 +77,7 @@ export class PendingLanhuAdapter implements LanhuAdapter {
         ]
       };
     }
-    const parsedIdentity = parseLanhuPageIdentity(pageUrl);
+    const parsedIdentity = parseLakePageIdentity(pageUrl);
     const hasPageIdentity = Boolean(parsedIdentity && Object.values(parsedIdentity).some(Boolean));
     const pageIdentity = hasPageIdentity ? parsedIdentity ?? undefined : undefined;
     return {

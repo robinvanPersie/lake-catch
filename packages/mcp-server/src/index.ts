@@ -73,7 +73,7 @@ function numberProperty() { return { type: "number", minimum: 0 }; }
 function arrayProperty() { return { type: "array", items: { type: "string" } }; }
 
 function statePath() {
-  return process.env.LANHU_STATE_PATH ?? `${process.env.HOME ?? ""}/Library/Application Support/com.lake.catch/state.json`;
+  return process.env.DESIGN_LAKE_STATE_PATH ?? `${process.env.HOME ?? ""}/Library/Application Support/com.lake.catch/state.json`;
 }
 
 async function appState(): Promise<AppState> {
@@ -372,7 +372,7 @@ async function assetWithAvailability(asset: DesignAsset) {
 function documentSummary(document: DesignDocument) {
   return {
     id: document.id,
-    provider: document.provider,
+    lake: document.lake,
     title: document.title,
     sourceUrl: document.sourceUrl,
     preview: document.previewPath ? {
@@ -402,7 +402,7 @@ function documentSummary(document: DesignDocument) {
 function envelope(document: DesignDocument, data: unknown) {
   return {
     source: {
-      provider: document.provider,
+      lake: document.lake,
       url: document.sourceUrl,
       syncedAt: document.syncedAt,
       syncVersion: document.syncVersion ?? 1,

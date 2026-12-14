@@ -23,7 +23,7 @@ await writeFile(tempStatePath, JSON.stringify({ ...state, currentDocumentId: doc
 
 const child = spawn(process.execPath, ["--experimental-strip-types", "src/index.ts"], {
   cwd: packageRoot,
-  env: { ...process.env, LANHU_STATE_PATH: tempStatePath },
+  env: { ...process.env, DESIGN_LAKE_STATE_PATH: tempStatePath },
   stdio: ["pipe", "pipe", "pipe"]
 });
 

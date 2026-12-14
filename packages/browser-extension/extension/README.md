@@ -7,7 +7,7 @@ The production extension still needs to provide:
 
 - a browser-specific `background.js` entry point;
 - a Native Messaging host registration;
-- a page snapshot provider that only reports diagnostics/candidate data;
+- a page snapshot lake that only reports diagnostics/candidate data;
 - a user-visible connection and permission flow.
 
 The shared implementation belongs in `src/` and must use the protocol package.

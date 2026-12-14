@@ -9,7 +9,7 @@ pnpm --filter @lake/mcp-server start
 pnpm --filter @lake/mcp-server test
 ```
 
-可以用 `LANHU_STATE_PATH` 覆盖状态文件路径，默认路径为 `~/Library/Application Support/com.lake.catch/state.json`。
+可以用 `DESIGN_LAKE_STATE_PATH` 覆盖状态文件路径，默认路径为 `~/Library/Application Support/com.lake.catch/state.json`。
 
 ## 工具
 

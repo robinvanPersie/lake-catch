@@ -95,7 +95,7 @@ Lake页面中的“选中整页”只用于确定当前同步对象；后续节�
 
 ## 4. 统一数据模型原则
 
-保留现有 `DesignDocument`、`DesignNode`、`DesignAsset`、`DesignContext` 类型，并扩展来源字段：`source.provider`、`source.projectId/imageId/teamId`、`source.apiEndpoint`、`source.nodeLocator`、`confidence` 和 `availability`。
+保留现有 `DesignDocument`、`DesignNode`、`DesignAsset`、`DesignContext` 类型，并扩展来源字段：`source.lake`、`source.projectId/imageId/teamId`、`source.apiEndpoint`、`source.nodeLocator`、`confidence` 和 `availability`。
 
 只有来自Lake JSON 且经过 schema 映射的图层、文字、样式和资源才能标记为 `confirmed`。页面 DOM、长图 OCR/数字候选和 UI 元素一律最多为 `candidate`。
 

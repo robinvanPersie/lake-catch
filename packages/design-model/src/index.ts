@@ -1,6 +1,6 @@
 import type { CapabilityReport } from "@lake/protocol";
 
-export type DesignProvider = "lanhu";
+export type Lake = "lake";
 
 export interface DesignRect {
   x: number;
@@ -125,12 +125,12 @@ export interface DesignDocumentRevisionSnapshot extends DesignDocumentRevision {
 
 export interface DesignDocument {
   id: string;
-  provider: DesignProvider;
+  lake: Lake;
   sourceUrl: string;
   title?: string;
   projectName?: string;
   thumbnailPath?: string;
-  /** Official provider-rendered artboard image used only by the desktop preview. */
+  /** Official lake-rendered artboard image used only by the desktop preview. */
   previewUrl?: string;
   previewPath?: string;
   syncedAt: string;
@@ -146,7 +146,7 @@ export interface DesignDocument {
   pageStructure?: DesignPageStructure;
   measurementCandidates?: DesignMeasurementCandidate[];
   nodeProbe?: {
-    source: "lanhu-dom" | "lanhu-structured";
+    source: "lake-dom" | "lake-structured";
     candidateCount: number;
     truncated: boolean;
     checkedAt: string;
@@ -183,7 +183,7 @@ export function createEmptyDesignDocument(input: {
 }): DesignDocument {
   return {
     id: input.id,
-    provider: "lanhu",
+    lake: "lake",
     sourceUrl: input.sourceUrl,
     title: input.title,
     syncedAt: input.syncedAt ?? new Date().toISOString(),
@@ -197,7 +197,7 @@ export function createEmptyDesignDocument(input: {
     assets: {},
     measurementCandidates: [],
     nodeProbe: {
-      source: "lanhu-dom",
+      source: "lake-dom",
       candidateCount: input.capabilityReport.diagnostics?.nodeCandidates?.length ?? 0,
       truncated: input.capabilityReport.diagnostics?.nodeCandidateLimitReached ?? false,
       checkedAt: input.capabilityReport.checkedAt

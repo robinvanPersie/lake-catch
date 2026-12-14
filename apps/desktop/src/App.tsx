@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { isLanhuUrl, PendingLanhuAdapter } from "@lake/adapter";
+import { isLakeUrl, PendingLakeAdapter } from "@lake/adapter";
 import type { PageDiagnostics, PageStructuredDataProbe, SyncRecord } from "@lake/protocol";
 import {
   createEmptyDesignDocument,
@@ -16,9 +16,9 @@ import LayerInspector from "./LayerInspector";
 
 const lakeHomeUrl = "https://lanhuapp.com/web/";
 const lastOpenedUrlKey = "lake-bridge.last-opened-url.v1";
-const historyKey = "lanhu-bridge.sync-history.v1";
-const documentsKey = "lanhu-bridge.design-documents.v1";
-const adapter = new PendingLanhuAdapter();
+const historyKey = "lake-bridge.sync-history.v1";
+const documentsKey = "lake-bridge.design-documents.v1";
+const adapter = new PendingLakeAdapter();
 
 interface AppState {
   history: SyncRecord[];
@@ -86,7 +86,7 @@ type RawSnapshotPlatformContext = {
   content_height: number | null;
   scrollable: boolean;
   confidence: "candidate" | "confirmed";
-  source: "lanhu-platform-selector";
+  source: "lake-platform-selector";
 };
 
 type RawSnapshotCandidate = {
@@ -251,7 +251,7 @@ type DiagnosticLogEntry = {
 function documentIdFor(record: SyncRecord) {
   const identity = record.report.pageIdentity;
   const parts = [identity?.projectId, identity?.imageId, identity?.pageId].filter(Boolean);
-  return parts.length > 0 ? `lanhu:${parts.join(":")}` : `lanhu:request:${record.request.requestId}`;
+  return parts.length > 0 ? `lake:${parts.join(":")}` : `lake:request:${record.request.requestId}`;
 }
 
 function reportMarkdown(record: SyncRecord) {
@@ -289,7 +289,7 @@ function diagnosticText(value: string) {
 function loadLastOpenedUrl() {
   try {
     const savedUrl = localStorage.getItem(lastOpenedUrlKey)?.trim();
-    return savedUrl && isLanhuUrl(savedUrl) ? savedUrl : lakeHomeUrl;
+    return savedUrl && isLakeUrl(savedUrl) ? savedUrl : lakeHomeUrl;
   } catch {
     return lakeHomeUrl;
   }
@@ -346,7 +346,7 @@ export default function App() {
     let cancelled = false;
     const syncBrowserUrl = async () => {
       try {
-        const currentUrl = (await invoke<string | null>("get_lanhu_browser_url"))?.trim();
+        const currentUrl = (await invoke<string | null>("get_lake_browser_url"))?.trim();
         if (cancelled) return;
         if (!currentUrl) {
           setBrowserOpened(false);
@@ -355,7 +355,7 @@ export default function App() {
 
         // Keep both URL controls and the durable last-opened value aligned
         // even when the route changed before the polling callback observed it.
-        if (isLanhuUrl(currentUrl)) setPageUrl(currentUrl);
+        if (isLakeUrl(currentUrl)) setPageUrl(currentUrl);
         try {
           localStorage.setItem(lastOpenedUrlKey, currentUrl);
         } catch {
@@ -487,7 +487,7 @@ export default function App() {
         platform_context: RawSnapshotPlatformContext | null;
         node_candidates: RawSnapshotCandidate[];
         node_candidate_limit_reached: boolean;
-      } | null>("get_lanhu_browser_snapshot");
+      } | null>("get_lake_browser_snapshot");
       currentUrl = snapshot?.url?.trim() || currentUrl;
       currentTitle = snapshot?.title?.trim() || currentTitle;
       if (snapshot) {
@@ -596,7 +596,7 @@ export default function App() {
     } catch {
       setStatus("页面快照读取未完成，正在使用当前 URL 继续…");
       try {
-        currentUrl = (await invoke<string | null>("get_lanhu_browser_url"))?.trim() || currentUrl;
+        currentUrl = (await invoke<string | null>("get_lake_browser_url"))?.trim() || currentUrl;
       } catch {
         // Keep the last known URL when the native browser window is unavailable.
       }
@@ -604,7 +604,7 @@ export default function App() {
 
     setStatus("正在查找 Lake 结构化设计数据…");
     try {
-      const probe = await invoke<RawStructuredProbe | null>("get_lanhu_structured_data_probe");
+      const probe = await invoke<RawStructuredProbe | null>("get_lake_structured_data_probe");
       if (probe) {
         structuredDataProbe = {
           status: probe.status,
@@ -694,7 +694,7 @@ export default function App() {
     // Read selection after the diagnostic probes, immediately before the API
     // request. Group tabs can switch designs while keeping location.href fixed.
     try {
-      const selection = await invoke<{ url: string; title: string } | null>("get_lanhu_browser_selection");
+      const selection = await invoke<{ url: string; title: string } | null>("get_lake_browser_selection");
       if (selection) {
         currentUrl = selection.url;
         currentTitle = selection.title;
@@ -740,7 +740,7 @@ export default function App() {
     const requestedAt = new Date().toISOString();
     const request = {
       requestId: crypto.randomUUID(),
-      source: "lanhu" as const,
+      source: "lake" as const,
       pageUrl: currentUrl,
       requestedAt
     };
@@ -786,12 +786,12 @@ export default function App() {
       }
       for (const candidate of nodeCandidates) {
         if (candidate.classification === "page-ui") continue;
-        const id = `lanhu-node:${candidate.marker}`;
+        const id = `lake-node:${candidate.marker}`;
         nodes[id] = {
           id,
           name: candidate.name || `${candidate.tagName} ${candidate.marker}`,
           type: candidate.tagName,
-          parentId: candidate.parentMarker ? `lanhu-node:${candidate.parentMarker}` : undefined,
+          parentId: candidate.parentMarker ? `lake-node:${candidate.parentMarker}` : undefined,
           children: [],
           bounds: candidate.bounds,
           visible: candidate.visible,
@@ -806,7 +806,7 @@ export default function App() {
       }
       const structuredNodes = report.diagnostics?.structuredDataProbe?.nodes ?? [];
       for (const [index, candidate] of structuredNodes.entries()) {
-        const id = `lanhu-structured-node:${index}:${candidate.sourcePath}`;
+        const id = `lake-structured-node:${index}:${candidate.sourcePath}`;
         nodes[id] = {
           id,
           name: candidate.name || candidate.type || `结构化候选 ${index + 1}`,
@@ -872,7 +872,7 @@ export default function App() {
         notes: report.diagnostics.structuredDataProbe.notes
       } : undefined;
       for (const [index, asset] of (report.diagnostics?.structuredDataProbe?.assets ?? []).entries()) {
-        const id = `lanhu-structured-asset:${index}:${asset.sourcePath}`;
+        const id = `lake-structured-asset:${index}:${asset.sourcePath}`;
         document.assets[id] = {
           id,
           name: asset.name || `结构化资源 ${index + 1}`,
@@ -980,7 +980,7 @@ export default function App() {
     let currentBrowserUrl: string | null = null;
     let appVersion = "unknown";
     try {
-      currentBrowserUrl = await invoke<string | null>("get_lanhu_browser_url");
+      currentBrowserUrl = await invoke<string | null>("get_lake_browser_url");
     } catch {
       // The diagnostic remains useful when the native window is unavailable.
     }
@@ -1015,7 +1015,7 @@ export default function App() {
       browser: {
         opened: Boolean(currentBrowserUrl) || browserOpened,
         currentUrl: diagnosticUrl(currentBrowserUrl ?? openedUrl),
-        urlIsLake: Boolean(currentBrowserUrl && isLanhuUrl(currentBrowserUrl))
+        urlIsLake: Boolean(currentBrowserUrl && isLakeUrl(currentBrowserUrl))
       },
       sync: {
         uiStatus: status,
@@ -1260,11 +1260,11 @@ export default function App() {
             url: string;
             dom_element_count: number;
             body_text_length: number;
-          } | null>("get_lanhu_browser_snapshot");
+          } | null>("get_lake_browser_snapshot");
           const blank = !snapshot || (snapshot.dom_element_count <= 3 && snapshot.body_text_length === 0);
           if (blank) {
             if (hasUsablePage || attempt >= 2) {
-              await invoke("navigate_lanhu_browser", { url: targetUrl });
+              await invoke("navigate_lake_browser", { url: targetUrl });
               setStatus("Lake 页面正在恢复加载…");
             }
             continue;
@@ -1282,7 +1282,7 @@ export default function App() {
   async function clearLakeSession() {
     setStatus("正在清除 Lake 登录状态…");
     try {
-      await invoke("clear_lanhu_session");
+      await invoke("clear_lake_session");
       setBrowserOpened(false);
       setPageUrl(lakeHomeUrl);
       setOpenedUrl(lakeHomeUrl);
@@ -1298,16 +1298,16 @@ export default function App() {
     }
   }
 
-  async function focusLanhu() {
+  async function focusLake() {
     try {
-      const focused = await invoke<boolean>("focus_lanhu_browser");
+      const focused = await invoke<boolean>("focus_lake_browser");
       setStatus(focused ? "已切换到 Lake 设计稿窗口" : "Lake 设计稿窗口尚未打开");
     } catch (error) {
       setStatus(`切换 Lake 窗口失败：${error instanceof Error ? error.message : String(error)}`);
     }
   }
 
-  async function openLanhu() {
+  async function openLake() {
     const requestedUrl = pageUrl.trim();
     if (!requestedUrl) {
       setStatus("Lake 页面打开失败：请先输入页面地址");
@@ -1318,7 +1318,7 @@ export default function App() {
     try {
       setActiveView("browser");
       setStatus(requestedUrl === lakeHomeUrl ? "正在打开 Lake 首页…" : "正在打开 Lake 设计稿…");
-      await invoke("open_lanhu_browser", {
+      await invoke("open_lake_browser", {
         url: requestedUrl
       });
       setBrowserOpened(true);
@@ -1333,11 +1333,8 @@ export default function App() {
       recoverBlankBrowser(requestedUrl);
     } catch (error) {
       setBrowserOpened(false);
-      if (error instanceof Error && error.message) {
-        setStatus(`Lake 页面打开失败：${error.message}`);
-      } else {
-        setStatus("Lake 页面暂时无法打开，请确认运行在 Tauri 桌面应用中");
-      }
+      const detail = error instanceof Error ? error.message : String(error);
+      setStatus(detail ? `Lake 页面打开失败：${detail}` : "Lake 页面打开失败");
     }
   }
 
@@ -1357,12 +1354,12 @@ export default function App() {
           <section className="unified-toolbar panel" aria-label="页面与 AI 工具连接">
             <div className="unified-url-field">
               <span className="unified-url-icon" aria-hidden="true">⌁</span>
-              <label className="sr-only" htmlFor="lanhu-url">Lake 页面地址</label>
-              <input id="lanhu-url" value={pageUrl} onChange={(event) => setPageUrl(event.target.value)} />
+              <label className="sr-only" htmlFor="lake-url">Lake 页面地址</label>
+              <input id="lake-url" value={pageUrl} onChange={(event) => setPageUrl(event.target.value)} />
             </div>
             <div className="unified-page-actions">
-              <button onClick={openLanhu}>打开 Lake</button>
-              <button className={`primary unified-sync-button ${isSyncing ? "is-syncing" : ""}`} onClick={syncCurrentPage} disabled={isSyncing || !openedUrl || !isLanhuUrl(openedUrl)}>
+              <button onClick={openLake}>打开 Lake</button>
+              <button className={`primary unified-sync-button ${isSyncing ? "is-syncing" : ""}`} onClick={syncCurrentPage} disabled={isSyncing || !openedUrl || !isLakeUrl(openedUrl)}>
                 {isSyncing && <span className="spinner" aria-hidden="true" />}
                 {isSyncing ? "正在同步…" : "同步当前页面"}
               </button>
@@ -1431,8 +1428,8 @@ export default function App() {
                   : "点击打开后，设计稿会在独立窗口中显示。登录状态会保存在应用内。"}</p>
                 <div className="browser-actions">
                   {browserOpened
-                    ? <button className="primary" onClick={() => void focusLanhu()}>切换到 Lake 窗口</button>
-                    : <button className="primary" onClick={openLanhu}>打开 Lake 页面</button>}
+                    ? <button className="primary" onClick={() => void focusLake()}>切换到 Lake 窗口</button>
+                    : <button className="primary" onClick={openLake}>打开 Lake 页面</button>}
                   <button onClick={() => void clearLakeSession()}>清除登录状态</button>
                 </div>
                 <div className="opened-url">{openedUrl}</div>

@@ -10,7 +10,7 @@ export interface DesignDocumentStore {
 
 export function createLocalDesignDocumentStore(
   storage: Storage = window.localStorage,
-  key = "lanhu-bridge.design-documents.v1"
+  key = "lake-bridge.design-documents.v1"
 ): DesignDocumentStore {
   function list() {
     try {
